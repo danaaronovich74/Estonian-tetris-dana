@@ -2,6 +2,7 @@
 <html lang="et">
 <head>
   <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
   <title>Eesti Tetris</title>
   <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700&display=swap" rel="stylesheet">
   <style>
@@ -205,6 +206,99 @@
       color: #0072CE;
       text-shadow: 0 0 18px #0072CE;
     }
+
+    /* ── Touch controls (hidden on desktop) ────────────────────────── */
+    #touch-controls {
+      display: none;
+      position: relative;
+      z-index: 1;
+    }
+
+    .t-btn {
+      background: rgba(0,114,206,0.12);
+      border: 1px solid rgba(0,114,206,0.5);
+      color: #0072CE;
+      font-size: 1.3rem;
+      width: 54px;
+      height: 54px;
+      border-radius: 10px;
+      cursor: pointer;
+      user-select: none;
+      -webkit-user-select: none;
+      touch-action: manipulation;
+      -webkit-tap-highlight-color: transparent;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .t-btn:active {
+      background: rgba(0,114,206,0.38);
+      box-shadow: 0 0 14px rgba(0,114,206,0.5);
+    }
+
+    /* ── Mobile layout ─────────────────────────────────────────────── */
+    @media (max-width: 599px) {
+      body {
+        flex-direction: column;
+        justify-content: flex-start;
+        align-items: center;
+        padding-top: 6px;
+        overflow: hidden;
+      }
+
+      #creator {
+        top: 6px;
+        left: 6px;
+      }
+      #creator img { width: 38px; height: 38px; border-radius: 4px; }
+      #creator span { display: none; }
+
+      #game-wrapper {
+        flex-direction: column;
+        align-items: center;
+        gap: 6px;
+        width: 100%;
+      }
+
+      /* JS will apply transform: scale() here */
+      #board-container {
+        transform-origin: top center;
+        flex-shrink: 0;
+      }
+
+      #side-panel {
+        flex-direction: row;
+        flex-wrap: wrap;
+        gap: 5px;
+        width: 100%;
+        padding: 0 6px;
+        justify-content: center;
+        min-width: unset;
+      }
+
+      .panel-box {
+        padding: 5px 8px;
+        flex: 1 1 auto;
+        min-width: 52px;
+        text-align: center;
+      }
+
+      .panel-box h3 { font-size: 0.48rem; margin-bottom: 2px; }
+      .panel-box p  { font-size: 0.9rem; }
+
+      canvas#next   { width: 56px !important; height: 56px !important; }
+
+      #controls { display: none; }
+
+      #touch-controls {
+        display: flex;
+        gap: 8px;
+        padding: 6px 0 4px;
+        width: 100%;
+        justify-content: center;
+      }
+    }
   </style>
 </head>
 <body>
@@ -257,6 +351,15 @@
       <span>P</span> paus
     </div>
   </div>
+</div>
+
+<!-- Touch controls (visible only on mobile via CSS) -->
+<div id="touch-controls">
+  <button class="t-btn" id="btn-left"   aria-label="Left">◀</button>
+  <button class="t-btn" id="btn-rotate" aria-label="Rotate">↺</button>
+  <button class="t-btn" id="btn-right"  aria-label="Right">▶</button>
+  <button class="t-btn" id="btn-down"   aria-label="Soft drop">▼</button>
+  <button class="t-btn" id="btn-drop"   aria-label="Hard drop">⬇</button>
 </div>
 
 <script>
@@ -654,9 +757,127 @@
     }
   });
 
+  // ── Mobile: canvas scaling ───────────────────────────────────────────────
+  const boardContainerEl = document.getElementById('board-container');
+
+  function scaleGame() {
+    if (window.innerWidth <= 599) {
+      // Reserve space for compact side panel (~65px) + touch buttons (~70px) + gaps (~20px)
+      const availW = window.innerWidth - 12;
+      const availH = window.innerHeight - 155;
+      const scale  = Math.min(1, availW / 300, availH / 600);
+      boardContainerEl.style.transform      = `scale(${scale})`;
+      boardContainerEl.style.transformOrigin = 'top center';
+      // Collapse the empty space left by shrinking
+      boardContainerEl.style.marginBottom   = `${(scale - 1) * 606}px`;
+    } else {
+      boardContainerEl.style.transform      = '';
+      boardContainerEl.style.transformOrigin = '';
+      boardContainerEl.style.marginBottom   = '';
+    }
+  }
+
+  window.addEventListener('resize', scaleGame);
+
+  // ── Mobile: touch button handlers ───────────────────────────────────────
+  function guardedAction(fn) {
+    if (!gameRunning || paused || animatingClear) return;
+    fn();
+  }
+
+  function makeRepeat(fn) {
+    let timer = null;
+    function start(e) {
+      e.preventDefault();
+      guardedAction(fn);
+      timer = setInterval(() => guardedAction(fn), 115);
+    }
+    function stop(e) {
+      e.preventDefault();
+      clearInterval(timer);
+      timer = null;
+    }
+    return { start, stop };
+  }
+
+  const leftRep  = makeRepeat(() => { if (isValid(piece.shape, piece.x - 1, piece.y)) piece.x--; });
+  const rightRep = makeRepeat(() => { if (isValid(piece.shape, piece.x + 1, piece.y)) piece.x++; });
+  const downRep  = makeRepeat(() => {
+    if (isValid(piece.shape, piece.x, piece.y + 1)) piece.y++;
+    else lock();
+    lastTime = performance.now();
+  });
+
+  ['touchstart', 'mousedown'].forEach(ev => {
+    document.getElementById('btn-left').addEventListener(ev,   leftRep.start,  { passive: false });
+    document.getElementById('btn-right').addEventListener(ev,  rightRep.start, { passive: false });
+    document.getElementById('btn-down').addEventListener(ev,   downRep.start,  { passive: false });
+  });
+  ['touchend', 'touchcancel', 'mouseup'].forEach(ev => {
+    document.getElementById('btn-left').addEventListener(ev,   leftRep.stop,   { passive: false });
+    document.getElementById('btn-right').addEventListener(ev,  rightRep.stop,  { passive: false });
+    document.getElementById('btn-down').addEventListener(ev,   downRep.stop,   { passive: false });
+  });
+
+  ['touchstart', 'mousedown'].forEach(ev => {
+    document.getElementById('btn-rotate').addEventListener(ev, e => {
+      e.preventDefault();
+      guardedAction(() => {
+        const rot = rotate(piece.shape);
+        if (isValid(rot, piece.x, piece.y)) piece.shape = rot;
+      });
+    }, { passive: false });
+
+    document.getElementById('btn-drop').addEventListener(ev, e => {
+      e.preventDefault();
+      guardedAction(() => {
+        while (isValid(piece.shape, piece.x, piece.y + 1)) piece.y++;
+        lock();
+        lastTime = performance.now();
+      });
+    }, { passive: false });
+  });
+
+  // ── Mobile: swipe gestures on the board canvas ───────────────────────────
+  let swipeX = 0, swipeY = 0;
+
+  boardCanvas.addEventListener('touchstart', e => {
+    e.preventDefault();
+    swipeX = e.touches[0].clientX;
+    swipeY = e.touches[0].clientY;
+  }, { passive: false });
+
+  boardCanvas.addEventListener('touchend', e => {
+    e.preventDefault();
+    if (!gameRunning || paused || animatingClear) return;
+    const dx = e.changedTouches[0].clientX - swipeX;
+    const dy = e.changedTouches[0].clientY - swipeY;
+    const adx = Math.abs(dx), ady = Math.abs(dy);
+    const threshold = 18;
+
+    if (adx < threshold && ady < threshold) {
+      // Tap → rotate
+      const rot = rotate(piece.shape);
+      if (isValid(rot, piece.x, piece.y)) piece.shape = rot;
+    } else if (adx > ady) {
+      // Horizontal swipe → move (proportional to distance)
+      const steps = Math.max(1, Math.round(adx / 30));
+      for (let i = 0; i < steps; i++) {
+        if (dx < 0) { if (isValid(piece.shape, piece.x - 1, piece.y)) piece.x--; }
+        else         { if (isValid(piece.shape, piece.x + 1, piece.y)) piece.x++; }
+      }
+    } else if (dy > threshold) {
+      // Swipe down → hard drop
+      while (isValid(piece.shape, piece.x, piece.y + 1)) piece.y++;
+      lock();
+      lastTime = performance.now();
+    }
+  }, { passive: false });
+
   // ── Boot ─────────────────────────────────────────────────────────────────
   initStars();
   requestAnimationFrame(animateStars);
+  scaleGame();
   startGame();
 </script>
 </body>
