@@ -1,0 +1,663 @@
+<!DOCTYPE html>
+<html lang="et">
+<head>
+  <meta charset="UTF-8">
+  <title>Eesti Tetris</title>
+  <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700&display=swap" rel="stylesheet">
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+
+    body {
+      background: #000;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      height: 100vh;
+      font-family: 'Orbitron', 'Courier New', monospace;
+      color: #fff;
+      overflow: hidden;
+    }
+
+    #stars {
+      position: fixed;
+      top: 0; left: 0;
+      width: 100%; height: 100%;
+      z-index: 0;
+      pointer-events: none;
+    }
+
+    #game-wrapper {
+      display: flex;
+      gap: 30px;
+      align-items: flex-start;
+      position: relative;
+      z-index: 1;
+    }
+
+    #board-container {
+      position: relative;
+    }
+
+    @keyframes borderPulse {
+      0%, 100% {
+        box-shadow: 0 0 8px #0072CE, 0 0 16px rgba(0,114,206,0.4);
+        border-color: #0072CE;
+      }
+      50% {
+        box-shadow: 0 0 22px #0072CE, 0 0 44px #0072CE, 0 0 66px rgba(0,114,206,0.25);
+        border-color: #4499ee;
+      }
+    }
+
+    canvas#board {
+      border: 3px solid #0072CE;
+      display: block;
+      animation: borderPulse 2.5s ease-in-out infinite;
+    }
+
+    #tubli-overlay {
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+      font-size: 2.8rem;
+      font-weight: 700;
+      color: #fff;
+      text-shadow: 0 0 15px #0072CE, 0 0 35px #0072CE, 0 0 70px rgba(0,114,206,0.5);
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.15s;
+      white-space: nowrap;
+      letter-spacing: 6px;
+    }
+
+    #side-panel {
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      min-width: 130px;
+    }
+
+    .panel-box {
+      border: 1px solid rgba(0,114,206,0.6);
+      padding: 10px 12px;
+      background: rgba(0,114,206,0.05);
+      box-shadow: 0 0 10px rgba(0,114,206,0.15) inset;
+    }
+
+    .panel-box h3 {
+      color: #0072CE;
+      font-size: 0.58rem;
+      letter-spacing: 3px;
+      text-transform: uppercase;
+      margin-bottom: 5px;
+    }
+
+    .panel-box p {
+      font-size: 1.3rem;
+      color: #fff;
+      text-shadow: 0 0 8px rgba(255,255,255,0.4);
+    }
+
+    canvas#next { display: block; }
+
+    #controls {
+      font-size: 0.58rem;
+      color: #444;
+      line-height: 2.1;
+    }
+
+    #controls span { color: #0072CE; }
+
+    /* ── Creator credit ───────────────────────────────────────────── */
+    #creator {
+      position: fixed;
+      top: 14px;
+      left: 14px;
+      z-index: 2;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 8px;
+      opacity: 0.72;
+      transition: opacity 0.2s;
+    }
+    #creator:hover { opacity: 1; }
+    #creator img {
+      width: 90px;
+      height: 90px;
+      border-radius: 8px;
+      border: 1px solid rgba(0,114,206,0.7);
+      box-shadow: 0 0 10px rgba(0,114,206,0.4);
+      object-fit: cover;
+    }
+    #creator span {
+      font-family: 'Orbitron', 'Courier New', monospace;
+      font-size: 0.5rem;
+      color: #999;
+      line-height: 1.7;
+      letter-spacing: 1px;
+      text-align: center;
+    }
+
+    /* ── Game Over ─────────────────────────────────────────────────── */
+    #game-over {
+      display: none;
+      position: absolute;
+      top: 0; left: 0; right: 0; bottom: 0;
+      background: rgba(0,0,5,0.92);
+      flex-direction: column;
+      justify-content: center;
+      align-items: center;
+      gap: 12px;
+    }
+
+    #game-over h2 {
+      color: #0072CE;
+      font-size: 1.5rem;
+      letter-spacing: 5px;
+      text-shadow: 0 0 12px #0072CE, 0 0 30px #0072CE, 0 0 55px rgba(0,114,206,0.4);
+    }
+
+    #game-over .fs-label {
+      color: #333;
+      font-size: 0.55rem;
+      letter-spacing: 3px;
+      margin-top: 6px;
+    }
+
+    #game-over .fs-value {
+      color: #fff;
+      font-size: 2rem;
+      text-shadow: 0 0 12px rgba(255,255,255,0.5);
+    }
+
+    #game-over button {
+      margin-top: 10px;
+      background: transparent;
+      color: #0072CE;
+      border: 1px solid #0072CE;
+      padding: 9px 30px;
+      font-size: 0.75rem;
+      font-family: inherit;
+      cursor: pointer;
+      letter-spacing: 4px;
+      box-shadow: 0 0 10px rgba(0,114,206,0.3);
+      transition: all 0.2s;
+    }
+
+    #game-over button:hover {
+      background: #0072CE;
+      color: #fff;
+      box-shadow: 0 0 22px #0072CE;
+    }
+
+    /* ── Pause overlay ─────────────────────────────────────────────── */
+    #pause-overlay {
+      display: none;
+      position: absolute;
+      top: 0; left: 0; right: 0; bottom: 0;
+      background: rgba(0,0,5,0.75);
+      justify-content: center;
+      align-items: center;
+      font-size: 1.4rem;
+      letter-spacing: 8px;
+      color: #0072CE;
+      text-shadow: 0 0 18px #0072CE;
+    }
+  </style>
+</head>
+<body>
+
+<!-- Starfield lives behind everything -->
+<canvas id="stars"></canvas>
+
+<!-- Creator credit -->
+<div id="creator">
+  <img src="Image (13).jpg" alt="Dana Aronovich">
+  <span>created by<br>Dana Aronovich</span>
+</div>
+
+<div id="game-wrapper">
+  <div id="board-container">
+    <canvas id="board" width="300" height="600"></canvas>
+    <div id="tubli-overlay">Tubli !</div>
+    <div id="game-over">
+      <h2>MÄNG LÄBI</h2>
+      <div class="fs-label">LÕPPSEIS</div>
+      <div class="fs-value" id="final-score">0</div>
+      <button onclick="startGame()">Uuesti</button>
+    </div>
+    <div id="pause-overlay">PAUS</div>
+  </div>
+
+  <div id="side-panel">
+    <div class="panel-box">
+      <h3>Järgmine</h3>
+      <canvas id="next" width="110" height="110"></canvas>
+    </div>
+    <div class="panel-box">
+      <h3>Skoor</h3>
+      <p id="score">0</p>
+    </div>
+    <div class="panel-box">
+      <h3>Tase</h3>
+      <p id="level">1</p>
+    </div>
+    <div class="panel-box">
+      <h3>Read</h3>
+      <p id="lines">0</p>
+    </div>
+    <div class="panel-box" id="controls">
+      <h3>Juhtimine</h3>
+      <span>← →</span> liiguta<br>
+      <span>↑</span> pööra<br>
+      <span>↓</span> kiirem<br>
+      <span>Space</span> kuku<br>
+      <span>P</span> paus
+    </div>
+  </div>
+</div>
+
+<script>
+  // ── Constants ────────────────────────────────────────────────────────────
+  const COLS = 10;
+  const ROWS = 20;
+  const BLOCK = 30;
+  const CLEAR_DURATION = 480; // ms for line-clear animation
+
+  // Estonian flag: blue, white, black
+  const COLORS      = ['#0072CE', '#FFFFFF', '#000000'];
+  const GLOW_COLORS = ['#0072CE', '#aaddff', '#0072CE'];
+
+  const PIECES = [
+    { shape: [[1,1,1,1]],       color: 0 }, // I – blue
+    { shape: [[1,1],[1,1]],     color: 1 }, // O – white
+    { shape: [[0,1,0],[1,1,1]], color: 0 }, // T – blue
+    { shape: [[1,0,0],[1,1,1]], color: 1 }, // J – white
+    { shape: [[0,0,1],[1,1,1]], color: 2 }, // L – black
+    { shape: [[0,1,1],[1,1,0]], color: 0 }, // S – blue
+    { shape: [[1,1,0],[0,1,1]], color: 1 }, // Z – white
+  ];
+
+  // ── Canvas refs ──────────────────────────────────────────────────────────
+  const starsCanvas  = document.getElementById('stars');
+  const starsCtx     = starsCanvas.getContext('2d');
+  const boardCanvas  = document.getElementById('board');
+  const boardCtx     = boardCanvas.getContext('2d');
+  const nextCanvas   = document.getElementById('next');
+  const nextCtx      = nextCanvas.getContext('2d');
+  const scoreEl      = document.getElementById('score');
+  const levelEl      = document.getElementById('level');
+  const linesEl      = document.getElementById('lines');
+  const tubliEl      = document.getElementById('tubli-overlay');
+  const gameOverEl   = document.getElementById('game-over');
+  const finalScoreEl = document.getElementById('final-score');
+  const pauseEl      = document.getElementById('pause-overlay');
+
+  // ── Starfield ────────────────────────────────────────────────────────────
+  const STAR_COUNT = 220;
+  const stars = [];
+
+  function resizeStars() {
+    starsCanvas.width  = window.innerWidth;
+    starsCanvas.height = window.innerHeight;
+  }
+
+  function initStars() {
+    resizeStars();
+    stars.length = 0;
+    for (let i = 0; i < STAR_COUNT; i++) {
+      const layer = Math.floor(Math.random() * 3); // 0 slow · 1 med · 2 fast
+      stars.push({
+        x:            Math.random() * starsCanvas.width,
+        y:            Math.random() * starsCanvas.height,
+        size:         0.4 + layer * 0.55 + Math.random() * 0.5,
+        speed:        (layer + 1) * 0.12 + Math.random() * 0.1,
+        twinkleSpeed: 0.0008 + Math.random() * 0.0025,
+        twinkleOff:   Math.random() * Math.PI * 2,
+      });
+    }
+  }
+
+  function animateStars(ts) {
+    starsCtx.clearRect(0, 0, starsCanvas.width, starsCanvas.height);
+    stars.forEach(s => {
+      s.y += s.speed;
+      if (s.y > starsCanvas.height) { s.y = 0; s.x = Math.random() * starsCanvas.width; }
+      const twinkle = 0.5 + 0.5 * Math.sin(ts * s.twinkleSpeed + s.twinkleOff);
+      starsCtx.beginPath();
+      starsCtx.arc(s.x, s.y, s.size, 0, Math.PI * 2);
+      starsCtx.fillStyle = `rgba(255,255,255,${0.15 + twinkle * 0.8})`;
+      starsCtx.fill();
+    });
+    requestAnimationFrame(animateStars);
+  }
+
+  window.addEventListener('resize', resizeStars);
+
+  // ── Game state ───────────────────────────────────────────────────────────
+  let board, piece, nextPiece, score, level, lines;
+  let paused, gameRunning, lastTime;
+  let animatingClear = false;
+  let clearRows      = [];
+  let clearStartTime = 0;
+
+  // ── Piece helpers ────────────────────────────────────────────────────────
+  function emptyBoard() {
+    return Array.from({ length: ROWS }, () => Array(COLS).fill(null));
+  }
+
+  function randomPiece() {
+    const p = PIECES[Math.floor(Math.random() * PIECES.length)];
+    return {
+      shape: p.shape.map(r => [...r]),
+      color: p.color,
+      x: Math.floor(COLS / 2) - Math.floor(p.shape[0].length / 2),
+      y: 0,
+    };
+  }
+
+  function rotate(shape) {
+    const rows = shape.length, cols = shape[0].length;
+    return Array.from({ length: cols }, (_, c) =>
+      Array.from({ length: rows }, (_, r) => shape[rows - 1 - r][c])
+    );
+  }
+
+  function isValid(shape, ox, oy) {
+    for (let r = 0; r < shape.length; r++)
+      for (let c = 0; c < shape[r].length; c++)
+        if (shape[r][c]) {
+          const x = ox + c, y = oy + r;
+          if (x < 0 || x >= COLS || y >= ROWS) return false;
+          if (y >= 0 && board[y][x] !== null)   return false;
+        }
+    return true;
+  }
+
+  // ── Drawing ──────────────────────────────────────────────────────────────
+  function drawBlock(ctx, x, y, colorIdx, size = BLOCK, alpha = 1) {
+    ctx.globalAlpha  = alpha;
+    ctx.shadowBlur   = 18;
+    ctx.shadowColor  = GLOW_COLORS[colorIdx];
+    ctx.fillStyle    = COLORS[colorIdx];
+    ctx.fillRect(x * size + 1, y * size + 1, size - 2, size - 2);
+    ctx.shadowBlur   = 0;
+    if (colorIdx === 2) {                         // black piece → blue outline
+      ctx.strokeStyle = '#0072CE';
+      ctx.lineWidth   = 1.5;
+      ctx.strokeRect(x * size + 1.5, y * size + 1.5, size - 3, size - 3);
+    }
+    ctx.globalAlpha  = 1;
+  }
+
+  function drawBoard(clearProgress) {
+    // Background
+    boardCtx.fillStyle = '#07070f';
+    boardCtx.fillRect(0, 0, boardCanvas.width, boardCanvas.height);
+
+    // Grid lines
+    boardCtx.strokeStyle = '#0e0e1a';
+    boardCtx.lineWidth   = 0.5;
+    for (let r = 0; r < ROWS; r++) {
+      boardCtx.beginPath();
+      boardCtx.moveTo(0,             r * BLOCK);
+      boardCtx.lineTo(COLS * BLOCK,  r * BLOCK);
+      boardCtx.stroke();
+    }
+    for (let c = 0; c < COLS; c++) {
+      boardCtx.beginPath();
+      boardCtx.moveTo(c * BLOCK, 0);
+      boardCtx.lineTo(c * BLOCK, ROWS * BLOCK);
+      boardCtx.stroke();
+    }
+
+    // Locked blocks (fade out clearing rows in dissolve phase)
+    board.forEach((row, r) => {
+      const isClearRow = animatingClear && clearRows.includes(r);
+      row.forEach((colorIdx, c) => {
+        if (colorIdx === null) return;
+        if (isClearRow && clearProgress >= 0.45) {
+          const alpha = 1 - (clearProgress - 0.45) / 0.55;
+          drawBlock(boardCtx, c, r, colorIdx, BLOCK, Math.max(0, alpha));
+        } else {
+          drawBlock(boardCtx, c, r, colorIdx);
+        }
+      });
+    });
+
+    // Flash overlay on clearing rows
+    if (animatingClear && clearProgress < 0.45) {
+      const alpha = Math.sin((clearProgress / 0.45) * Math.PI) * 0.9;
+      clearRows.forEach(r => {
+        // White pulse
+        boardCtx.fillStyle = `rgba(255,255,255,${alpha})`;
+        boardCtx.fillRect(0, r * BLOCK, COLS * BLOCK, BLOCK);
+        // Blue halo just outside the row
+        boardCtx.fillStyle = `rgba(0,114,206,${alpha * 0.35})`;
+        boardCtx.fillRect(0, r * BLOCK - 3, COLS * BLOCK, BLOCK + 6);
+      });
+    }
+
+    // Ghost + active piece (hidden during clear animation)
+    if (!animatingClear) {
+      // Ghost
+      let ghostY = piece.y;
+      while (isValid(piece.shape, piece.x, ghostY + 1)) ghostY++;
+      if (ghostY !== piece.y) {
+        piece.shape.forEach((row, r) =>
+          row.forEach((v, c) => {
+            if (!v) return;
+            boardCtx.fillStyle   = 'rgba(0,114,206,0.18)';
+            boardCtx.strokeStyle = 'rgba(0,114,206,0.38)';
+            boardCtx.lineWidth   = 1;
+            const gx = (piece.x + c) * BLOCK + 1;
+            const gy = (ghostY  + r) * BLOCK + 1;
+            boardCtx.fillRect(gx, gy, BLOCK - 2, BLOCK - 2);
+            boardCtx.strokeRect(gx, gy, BLOCK - 2, BLOCK - 2);
+          })
+        );
+      }
+      // Active piece
+      piece.shape.forEach((row, r) =>
+        row.forEach((v, c) => {
+          if (v) drawBlock(boardCtx, piece.x + c, piece.y + r, piece.color);
+        })
+      );
+    }
+
+    // Vignette
+    const vg = boardCtx.createRadialGradient(
+      boardCanvas.width / 2, boardCanvas.height / 2, boardCanvas.height * 0.25,
+      boardCanvas.width / 2, boardCanvas.height / 2, boardCanvas.height * 0.78
+    );
+    vg.addColorStop(0, 'rgba(0,0,0,0)');
+    vg.addColorStop(1, 'rgba(0,0,0,0.4)');
+    boardCtx.fillStyle = vg;
+    boardCtx.fillRect(0, 0, boardCanvas.width, boardCanvas.height);
+  }
+
+  function drawNext() {
+    nextCtx.fillStyle = '#07070f';
+    nextCtx.fillRect(0, 0, nextCanvas.width, nextCanvas.height);
+    const size    = 22;
+    const offsetX = Math.floor((5 - nextPiece.shape[0].length) / 2);
+    const offsetY = Math.floor((5 - nextPiece.shape.length)    / 2);
+    nextPiece.shape.forEach((row, r) =>
+      row.forEach((v, c) => {
+        if (!v) return;
+        const nx = offsetX + c, ny = offsetY + r;
+        nextCtx.shadowBlur  = 14;
+        nextCtx.shadowColor = GLOW_COLORS[nextPiece.color];
+        nextCtx.fillStyle   = COLORS[nextPiece.color];
+        nextCtx.fillRect(nx * size + 1, ny * size + 1, size - 2, size - 2);
+        nextCtx.shadowBlur  = 0;
+        if (nextPiece.color === 2) {
+          nextCtx.strokeStyle = '#0072CE';
+          nextCtx.lineWidth   = 1.5;
+          nextCtx.strokeRect(nx * size + 1.5, ny * size + 1.5, size - 3, size - 3);
+        }
+      })
+    );
+  }
+
+  // ── Game logic ───────────────────────────────────────────────────────────
+  function spawnNext() {
+    piece     = nextPiece;
+    nextPiece = randomPiece();
+    if (!isValid(piece.shape, piece.x, piece.y)) endGame();
+  }
+
+  function lock(ts = performance.now()) {
+    let topOut = false;
+    piece.shape.forEach((row, r) =>
+      row.forEach((v, c) => {
+        if (!v) return;
+        const y = piece.y + r;
+        if (y < 0) { topOut = true; return; }
+        board[y][piece.x + c] = piece.color;
+      })
+    );
+    if (topOut) { endGame(); return; }
+
+    const fullRows = [];
+    for (let r = 0; r < ROWS; r++)
+      if (board[r].every(c => c !== null)) fullRows.push(r);
+
+    if (fullRows.length > 0) {
+      animatingClear = true;
+      clearRows      = fullRows;
+      clearStartTime = ts;
+      showTubli();
+    } else {
+      spawnNext();
+    }
+  }
+
+  function finishClear() {
+    const cleared = clearRows.length;
+    clearRows.sort((a, b) => b - a).forEach(r => {
+      board.splice(r, 1);
+      board.unshift(Array(COLS).fill(null));
+    });
+    lines  += cleared;
+    score  += [0, 100, 300, 500, 800][cleared] * level;
+    level   = Math.floor(lines / 10) + 1;
+    scoreEl.textContent = score;
+    levelEl.textContent = level;
+    linesEl.textContent = lines;
+    animatingClear = false;
+    clearRows      = [];
+    spawnNext();
+  }
+
+  function showTubli() {
+    tubliEl.style.opacity = '1';
+    setTimeout(() => { tubliEl.style.opacity = '0'; }, 950);
+  }
+
+  function getDropSpeed() {
+    return Math.max(80, 1000 - (level - 1) * 90);
+  }
+
+  // ── Game loop ────────────────────────────────────────────────────────────
+  function gameLoop(ts) {
+    if (!gameRunning) return;
+
+    if (!paused) {
+      let clearProgress = 0;
+
+      if (animatingClear) {
+        clearProgress = Math.min((ts - clearStartTime) / CLEAR_DURATION, 1);
+        if (clearProgress >= 1) {
+          finishClear();
+          clearProgress = 0;           // render one clean frame after removal
+        }
+      } else {
+        const delta = ts - lastTime;
+        if (delta > getDropSpeed()) {
+          if (isValid(piece.shape, piece.x, piece.y + 1)) piece.y++;
+          else lock(ts);
+          lastTime = ts;
+        }
+      }
+
+      drawBoard(clearProgress);
+      drawNext();
+    }
+
+    requestAnimationFrame(gameLoop);
+  }
+
+  // ── Start / End ──────────────────────────────────────────────────────────
+  function startGame() {
+    board          = emptyBoard();
+    score          = 0; level = 1; lines = 0;
+    paused         = false;
+    animatingClear = false;
+    clearRows      = [];
+    scoreEl.textContent = 0;
+    levelEl.textContent = 1;
+    linesEl.textContent = 0;
+    gameOverEl.style.display = 'none';
+    pauseEl.style.display    = 'none';
+    piece     = randomPiece();
+    nextPiece = randomPiece();
+    gameRunning = true;
+    lastTime    = performance.now();
+    requestAnimationFrame(gameLoop);
+  }
+
+  function endGame() {
+    gameRunning = false;
+    finalScoreEl.textContent = score;
+    gameOverEl.style.display = 'flex';
+  }
+
+  // ── Input ────────────────────────────────────────────────────────────────
+  document.addEventListener('keydown', e => {
+    if (!gameRunning) return;
+
+    if (e.key === 'p' || e.key === 'P') {
+      paused = !paused;
+      pauseEl.style.display = paused ? 'flex' : 'none';
+      if (!paused) { lastTime = performance.now(); requestAnimationFrame(gameLoop); }
+      return;
+    }
+
+    if (paused || animatingClear) return;
+
+    switch (e.key) {
+      case 'ArrowLeft':
+        if (isValid(piece.shape, piece.x - 1, piece.y)) piece.x--;
+        break;
+      case 'ArrowRight':
+        if (isValid(piece.shape, piece.x + 1, piece.y)) piece.x++;
+        break;
+      case 'ArrowDown':
+        if (isValid(piece.shape, piece.x, piece.y + 1)) piece.y++;
+        else lock();
+        lastTime = performance.now();
+        break;
+      case 'ArrowUp': {
+        const rot = rotate(piece.shape);
+        if (isValid(rot, piece.x, piece.y)) piece.shape = rot;
+        break;
+      }
+      case ' ':
+        e.preventDefault();
+        while (isValid(piece.shape, piece.x, piece.y + 1)) piece.y++;
+        lock();
+        lastTime = performance.now();
+        break;
+    }
+  });
+
+  // ── Boot ─────────────────────────────────────────────────────────────────
+  initStars();
+  requestAnimationFrame(animateStars);
+  startGame();
+</script>
+</body>
+</html>
